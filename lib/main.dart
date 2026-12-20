@@ -448,7 +448,7 @@ Widget _buildSummaryItem(IconData icon, String value, String label) {
     // 3. Get position WITHOUT blocking the UI (using a timeout)
     // We use a 5-second timeout so the app doesn't hang forever
     Position position = await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.high
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
     ).timeout(const Duration(seconds: 5));
 
     if (mounted) {
@@ -734,7 +734,7 @@ Future<void> _goToUserLocation() async {
 
     // 3. Get Position (The line that usually causes the 'suspension')
     Position position = await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.high
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
     );
 
     _mapController?.animateCamera(

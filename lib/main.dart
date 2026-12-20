@@ -48,7 +48,6 @@ class _MapScreenState extends State<MapScreen> {
   String _timerText = "00:00"; // Class-level variable
   String _userName = '';
   int _secondsElapsed = 0; 
-  final bool _isLoggedIn = false;     // To help calculate distance
   bool isLoading = true;
   bool showWelcome = false; // Controls the Welcome Slider
   int _currentPage = 0;      // Tracks which slide we are on
@@ -59,7 +58,6 @@ class _MapScreenState extends State<MapScreen> {
   bool isRiding = false;      // Make sure you have this too
   String currentScooter = "";
   LatLng? _userPosition;
-  BitmapDescriptor? _customIcon;
 Set<Marker> _markers = {
   Marker(
     markerId: const MarkerId('scooter1'),
@@ -125,18 +123,6 @@ void _openQRScanner() {
     );
   }
 
-  // The Bottom Sheet (The "UI")
-  void _showBookingSheet(LatLng position, String id) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        // ... (Insert the Container code from the previous message here)
-        // Use _getWalkingTime(position) inside the Text widget
-      ),
-    );
-  }
-  
   // Show a final receipt summary
 void _showSignIn() {
   bool isPhoneValid = false;
@@ -185,6 +171,8 @@ void _showSignIn() {
                     setModalState(() => isSendingSms = true);
                     try {
                       final result = await ApiService.sendOTP(phoneNumber, isLogin: true);
+                      // The sheet may have been closed while we waited for the API.
+                      if (!context.mounted) return;
                       if (result['error'] == 'account_not_found') {
                         setModalState(() => isSendingSms = false);
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -192,11 +180,10 @@ void _showSignIn() {
                         );
                         return;
                       }
-                      if (mounted) {
-                        Navigator.pop(context);
-                        _showOTPVerification(phoneNumber, result['dev_code']);
-                      }
+                      Navigator.pop(context);
+                      _showOTPVerification(phoneNumber, result['dev_code']);
                     } catch (e) {
+                      if (!context.mounted) return;
                       setModalState(() => isSendingSms = false);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('Error: ${e.toString()}')),
@@ -248,7 +235,7 @@ void _stopRide() async {
   _rideTimer?.cancel();
   final int duration = _secondsElapsed;
   final double cost = _currentCost;
-  final String scooter = currentScooter ?? 'Unknown';
+  final String scooter = currentScooter.isEmpty ? 'Unknown' : currentScooter;
   final String finalTimer = _timerText;
 
   setState(() {
@@ -383,6 +370,7 @@ void _showRatingPopup(String? rideId, String scooter, String duration, double co
                         debugPrint('Error saving rating: $e');
                       }
                     }
+                    if (!context.mounted) return;
                     Navigator.pop(context);
                   },
                   style: ElevatedButton.styleFrom(
@@ -460,7 +448,7 @@ Widget _buildSummaryItem(IconData icon, String value, String label) {
     // 3. Get position WITHOUT blocking the UI (using a timeout)
     // We use a 5-second timeout so the app doesn't hang forever
     Position position = await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.high
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
     ).timeout(const Duration(seconds: 5));
 
     if (mounted) {
@@ -524,6 +512,7 @@ void _showPhoneLogin() {
                     try {
                       final result = await ApiService.sendOTP(phoneNumber, isLogin: false);
                       debugPrint('DEBUG RESULT: $result');
+if (!context.mounted) return;
 if (result['error'] == 'account_exists') {
   setModalState(() => isSendingSms = false);
   showDialog(
@@ -551,11 +540,10 @@ if (result['error'] == 'account_exists') {
   );
   return;
 }
-if (mounted) {
-  Navigator.pop(context);
-  _showOTPVerification(phoneNumber, result['dev_code']);
-}
+Navigator.pop(context);
+_showOTPVerification(phoneNumber, result['dev_code']);
                     } catch (e) {
+                      if (!context.mounted) return;
                       setModalState(() => isSendingSms = false);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('Error: ${e.toString()}')),
@@ -671,34 +659,39 @@ void _showOTPVerification(String phoneNumber, String? devCode) {
                         await ApiService.saveToken(result['token']);
                         final user = result['user'];
                         final isNewUser = user['name'] == null;
-                        if (mounted) {
-                          Navigator.pop(context);
-                          if (isNewUser) {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => ProfileSetupScreen(
-                                  onComplete: () {
-                                    Navigator.pop(context);
-                                    _loadUserName();
-                                    setState(() => showWelcome = false);
-                                  },
-                                ),
+                        if (!context.mounted) return;
+                        Navigator.pop(context); // close the OTP sheet
+                        // From here on, use the screen's own context (this.context),
+                        // not the sheet's context, because the sheet is now closed.
+                        if (!mounted) return;
+                        if (isNewUser) {
+                          Navigator.push(
+                            this.context,
+                            MaterialPageRoute(
+                              builder: (context) => ProfileSetupScreen(
+                                onComplete: () {
+                                  Navigator.pop(context);
+                                  _loadUserName();
+                                  setState(() => showWelcome = false);
+                                },
                               ),
-                            );
-                          } else {
-                             final prefs = await SharedPreferences.getInstance();
-                              await prefs.setString('user_name', user['name'] ?? '');
-                            _loadUserName();
-                             setState(() => showWelcome = false);
-                          }
+                            ),
+                          );
+                        } else {
+                          final prefs = await SharedPreferences.getInstance();
+                          await prefs.setString('user_name', user['name'] ?? '');
+                          if (!mounted) return;
+                          _loadUserName();
+                          setState(() => showWelcome = false);
                         }
                       } else {
+                        if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text(result['error'] ?? 'Invalid code')),
                         );
                       }
                     } catch (e) {
+                      if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('Error: ${e.toString()}')),
                       );
@@ -741,7 +734,7 @@ Future<void> _goToUserLocation() async {
 
     // 3. Get Position (The line that usually causes the 'suspension')
     Position position = await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.high
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
     );
 
     _mapController?.animateCamera(
@@ -837,11 +830,14 @@ void _showAddPaymentSheet(BuildContext context) {
   // Extract last4 from card number field
   // For now we'll use a simple approach
   setState(() => hasPaymentMethod = true);
-  
+  // Grab these before the await: after Navigator.pop the sheet's context is gone.
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+
   try {
     await ApiService.addPayment('4242', 'visa'); // Replace with actual last4
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
+    navigator.pop();
+    messenger.showSnackBar(
       const SnackBar(
         content: Text("Payment method added successfully!"),
         backgroundColor: Colors.green,
@@ -892,10 +888,6 @@ Widget _buildPaymentField({
       ),
     ],
   );
-}
-void _startReservation() {
-  // TODO: Implement reservation logic
-  debugPrint("Reservation started!");
 }
 // 1. Update the function signature to accept location and name
 void _showScooterDetails(LatLng bikePos, String title, int batteryLevel) { // Added batteryLevel

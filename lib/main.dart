@@ -48,7 +48,6 @@ class _MapScreenState extends State<MapScreen> {
   String _timerText = "00:00"; // Class-level variable
   String _userName = '';
   int _secondsElapsed = 0; 
-  final bool _isLoggedIn = false;     // To help calculate distance
   bool isLoading = true;
   bool showWelcome = false; // Controls the Welcome Slider
   int _currentPage = 0;      // Tracks which slide we are on
@@ -59,7 +58,6 @@ class _MapScreenState extends State<MapScreen> {
   bool isRiding = false;      // Make sure you have this too
   String currentScooter = "";
   LatLng? _userPosition;
-  BitmapDescriptor? _customIcon;
 Set<Marker> _markers = {
   Marker(
     markerId: const MarkerId('scooter1'),
@@ -125,18 +123,6 @@ void _openQRScanner() {
     );
   }
 
-  // The Bottom Sheet (The "UI")
-  void _showBookingSheet(LatLng position, String id) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        // ... (Insert the Container code from the previous message here)
-        // Use _getWalkingTime(position) inside the Text widget
-      ),
-    );
-  }
-  
   // Show a final receipt summary
 void _showSignIn() {
   bool isPhoneValid = false;
@@ -248,7 +234,7 @@ void _stopRide() async {
   _rideTimer?.cancel();
   final int duration = _secondsElapsed;
   final double cost = _currentCost;
-  final String scooter = currentScooter ?? 'Unknown';
+  final String scooter = currentScooter.isEmpty ? 'Unknown' : currentScooter;
   final String finalTimer = _timerText;
 
   setState(() {
@@ -892,10 +878,6 @@ Widget _buildPaymentField({
       ),
     ],
   );
-}
-void _startReservation() {
-  // TODO: Implement reservation logic
-  debugPrint("Reservation started!");
 }
 // 1. Update the function signature to accept location and name
 void _showScooterDetails(LatLng bikePos, String title, int batteryLevel) { // Added batteryLevel

@@ -1,21 +1,24 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl_phone_field/intl_phone_field.dart';
-import 'dart:async'; 
-import 'package:geolocator/geolocator.dart'; 
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../api_service.dart';
 import '../payment.dart';
+import '../profile_setup.dart';
 import '../safety.dart';
 import '../support.dart';
-import '../api_service.dart';
-import '../profile_setup.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:convert';
-import 'package:http/http.dart' as http;
-import '../utils/card_formatters.dart';
+import '../widgets/add_payment_sheet.dart';
+import '../widgets/rating_sheet.dart';
 import 'ride_history_screen.dart';
+
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
 
@@ -254,136 +257,10 @@ void _stopRide() async {
 
   // Show rating popup
   if (mounted) {
-    _showRatingPopup(rideId, scooter, finalTimer, cost);
+    showRatingSheet(context, rideId: rideId, scooter: scooter, duration: finalTimer, cost: cost);
   }
 }
 
-void _showRatingPopup(String? rideId, String scooter, String duration, double cost) {
-  int selectedRating = 0;
-
-  showModalBottomSheet(
-    context: context,
-    isDismissible: false,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
-    ),
-    builder: (context) => StatefulBuilder(
-      builder: (context, setModalState) {
-        return Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(width: 45, height: 5, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(10))),
-              const SizedBox(height: 20),
-              const Icon(Icons.electric_scooter, size: 60, color: Colors.orange),
-              const SizedBox(height: 12),
-              const Text("How was your ride?", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              Text(scooter, style: const TextStyle(color: Colors.grey)),
-              const SizedBox(height: 20),
-
-              // Star rating
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(5, (index) {
-                  return GestureDetector(
-                    onTap: () => setModalState(() => selectedRating = index + 1),
-                    child: Icon(
-                      index < selectedRating ? Icons.star : Icons.star_border,
-                      color: Colors.yellow[700],
-                      size: 45,
-                    ),
-                  );
-                }),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                selectedRating == 0 ? "Tap to rate" :
-                selectedRating == 1 ? "😞 Poor" :
-                selectedRating == 2 ? "😐 Fair" :
-                selectedRating == 3 ? "🙂 Good" :
-                selectedRating == 4 ? "😊 Great" : "🤩 Excellent!",
-                style: TextStyle(
-                  color: selectedRating == 0 ? Colors.grey : Colors.yellow[800],
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // Ride summary mini
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.grey[100],
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _buildSummaryItem(Icons.timer, duration, "Duration"),
-                    _buildSummaryItem(Icons.attach_money, "${cost.toStringAsFixed(2)} DH", "Cost"),
-                    _buildSummaryItem(Icons.electric_scooter, scooter.replaceAll('MCHINA_', ''), "Scooter"),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              SizedBox(
-                width: double.infinity,
-                height: 55,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    // Save rating to backend
-                    if (selectedRating > 0 && rideId != null) {
-                      try {
-                        final token = await ApiService.getToken();
-                        await http.patch(
-                          Uri.parse('${ApiService.baseUrl}/rides/$rideId/rating'),
-                          headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': 'Bearer $token',
-                          },
-                          body: jsonEncode({'rating': selectedRating}),
-                        );
-                      } catch (e) {
-                        debugPrint('Error saving rating: $e');
-                      }
-                    }
-                    if (!context.mounted) return;
-                    Navigator.pop(context);
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.yellow[700],
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                  ),
-                  child: Text(
-                    selectedRating == 0 ? "SKIP" : "SUBMIT RATING",
-                    style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 16),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-            ],
-          ),
-        );
-      },
-    ),
-  );
-}
-
-Widget _buildSummaryItem(IconData icon, String value, String label) {
-  return Column(
-    children: [
-      Icon(icon, color: Colors.orange, size: 22),
-      const SizedBox(height: 4),
-      Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-      Text(label, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-    ],
-  );
-}
   
   @override
   void initState() {
@@ -762,114 +639,6 @@ Future<void> _goToUserLocation() async {
     onTap: onTap,
   );
   
-}
-void _showAddPaymentSheet(BuildContext context) {
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-    ),
-    builder: (context) => Padding(
-      padding: EdgeInsets.only(
-        // This is crucial: it pushes the sheet up when the keyboard appears
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20, 
-        left: 24, right: 24, top: 20
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(child: Container(width: 45, height: 5, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(10)))),
-          const SizedBox(height: 25),
-          const Text("Add Payment Method", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 20),
-          
-          _buildPaymentField(label: "Card Number", hint: "0000 0000 0000 0000", icon: Icons.credit_card, maxLength: 19,additionalFormatters: [CardNumberFormatter()],),
-          const SizedBox(height: 15),
-          
-          Row(
-            children: [
-              Expanded(child: _buildPaymentField(label: "Expiry", hint: "MM/YY", maxLength: 5, additionalFormatters: [CardExpirationFormatter()],)),
-              const SizedBox(width: 19),
-              Expanded(child: _buildPaymentField(label: "CVV", hint: "123", isPassword: true, maxLength: 3, )),
-            ],
-          ),
-          
-          const SizedBox(height: 30),
-          SizedBox(
-            width: double.infinity,
-            height: 55,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2D3134),
-                minimumSize: const Size(double.infinity, 50),
-               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-  
-              ),
-              onPressed: () async {
-  // Extract last4 from card number field
-  // For now we'll use a simple approach
-  setState(() => hasPaymentMethod = true);
-  // Grab these before the await: after Navigator.pop the sheet's context is gone.
-  final navigator = Navigator.of(context);
-  final messenger = ScaffoldMessenger.of(context);
-
-  try {
-    await ApiService.addPayment('4242', 'visa'); // Replace with actual last4
-    navigator.pop();
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text("Payment method added successfully!"),
-        backgroundColor: Colors.green,
-      ),
-    );
-  } catch (e) {
-    debugPrint('Error saving card: $e');
-  }
-},
-              
-              child: const Text("Save Card", style: TextStyle(color: Colors.white)),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-// Helper for clean fields
-Widget _buildPaymentField({
-  required String label, 
-  required String hint, 
-  IconData? icon, 
-  bool isPassword = false,
-  int? maxLength,
-  List<TextInputFormatter>? additionalFormatters,
-  }) {
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.w600)),
-      TextField(
-        obscureText: isPassword,
-        keyboardType: TextInputType.number,
-        maxLength: maxLength,
-        inputFormatters: [
-          FilteringTextInputFormatter.digitsOnly, // Only allows 0-9
-          ...?additionalFormatters,
-        ],
-        decoration: InputDecoration(
-          counterText: "",
-          hintText: hint,
-          prefixIcon: icon != null ? Icon(icon, color: Colors.orange) : null,
-          enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Colors.black12)),
-          focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFFFB74D))),
-        ),
-      ),
-    ],
-  );
 }
 // 1. Update the function signature to accept location and name
 void _showScooterDetails(LatLng bikePos, String title, int batteryLevel) { // Added batteryLevel
@@ -1416,7 +1185,10 @@ void _handleLogout() {
         ElevatedButton(
           onPressed: () {
             Navigator.pop(context); // Close the dialog
-            _showAddPaymentSheet(context); // Open your payment input sheet
+            showAddPaymentSheet(
+              context,
+              onCardAdded: () => setState(() => hasPaymentMethod = true),
+            );
           },
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.yellow[700],

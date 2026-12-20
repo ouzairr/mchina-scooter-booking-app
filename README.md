@@ -51,8 +51,8 @@ lib/
 
 1. Clone the repository and install dependencies:
    ```bash
-   git clone https://github.com/YOUR-USERNAME/mchina.git
-   cd mchina
+   git clone https://github.com/ouzairr/mchina-scooter-booking-app.git
+   cd mchina-scooter-booking-app
    flutter pub get
    ```
 

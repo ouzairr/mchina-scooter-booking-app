@@ -103,6 +103,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       await ApiService.updateProfile(_nameController.text.trim());
       widget.onComplete();
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error: ${e.toString()}')),

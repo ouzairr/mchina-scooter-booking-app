@@ -171,6 +171,8 @@ void _showSignIn() {
                     setModalState(() => isSendingSms = true);
                     try {
                       final result = await ApiService.sendOTP(phoneNumber, isLogin: true);
+                      // The sheet may have been closed while we waited for the API.
+                      if (!context.mounted) return;
                       if (result['error'] == 'account_not_found') {
                         setModalState(() => isSendingSms = false);
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -178,11 +180,10 @@ void _showSignIn() {
                         );
                         return;
                       }
-                      if (mounted) {
-                        Navigator.pop(context);
-                        _showOTPVerification(phoneNumber, result['dev_code']);
-                      }
+                      Navigator.pop(context);
+                      _showOTPVerification(phoneNumber, result['dev_code']);
                     } catch (e) {
+                      if (!context.mounted) return;
                       setModalState(() => isSendingSms = false);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('Error: ${e.toString()}')),
@@ -369,6 +370,7 @@ void _showRatingPopup(String? rideId, String scooter, String duration, double co
                         debugPrint('Error saving rating: $e');
                       }
                     }
+                    if (!context.mounted) return;
                     Navigator.pop(context);
                   },
                   style: ElevatedButton.styleFrom(
@@ -510,6 +512,7 @@ void _showPhoneLogin() {
                     try {
                       final result = await ApiService.sendOTP(phoneNumber, isLogin: false);
                       debugPrint('DEBUG RESULT: $result');
+if (!context.mounted) return;
 if (result['error'] == 'account_exists') {
   setModalState(() => isSendingSms = false);
   showDialog(
@@ -537,11 +540,10 @@ if (result['error'] == 'account_exists') {
   );
   return;
 }
-if (mounted) {
-  Navigator.pop(context);
-  _showOTPVerification(phoneNumber, result['dev_code']);
-}
+Navigator.pop(context);
+_showOTPVerification(phoneNumber, result['dev_code']);
                     } catch (e) {
+                      if (!context.mounted) return;
                       setModalState(() => isSendingSms = false);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('Error: ${e.toString()}')),
@@ -657,34 +659,39 @@ void _showOTPVerification(String phoneNumber, String? devCode) {
                         await ApiService.saveToken(result['token']);
                         final user = result['user'];
                         final isNewUser = user['name'] == null;
-                        if (mounted) {
-                          Navigator.pop(context);
-                          if (isNewUser) {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => ProfileSetupScreen(
-                                  onComplete: () {
-                                    Navigator.pop(context);
-                                    _loadUserName();
-                                    setState(() => showWelcome = false);
-                                  },
-                                ),
+                        if (!context.mounted) return;
+                        Navigator.pop(context); // close the OTP sheet
+                        // From here on, use the screen's own context (this.context),
+                        // not the sheet's context, because the sheet is now closed.
+                        if (!mounted) return;
+                        if (isNewUser) {
+                          Navigator.push(
+                            this.context,
+                            MaterialPageRoute(
+                              builder: (context) => ProfileSetupScreen(
+                                onComplete: () {
+                                  Navigator.pop(context);
+                                  _loadUserName();
+                                  setState(() => showWelcome = false);
+                                },
                               ),
-                            );
-                          } else {
-                             final prefs = await SharedPreferences.getInstance();
-                              await prefs.setString('user_name', user['name'] ?? '');
-                            _loadUserName();
-                             setState(() => showWelcome = false);
-                          }
+                            ),
+                          );
+                        } else {
+                          final prefs = await SharedPreferences.getInstance();
+                          await prefs.setString('user_name', user['name'] ?? '');
+                          if (!mounted) return;
+                          _loadUserName();
+                          setState(() => showWelcome = false);
                         }
                       } else {
+                        if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text(result['error'] ?? 'Invalid code')),
                         );
                       }
                     } catch (e) {
+                      if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('Error: ${e.toString()}')),
                       );
@@ -823,11 +830,14 @@ void _showAddPaymentSheet(BuildContext context) {
   // Extract last4 from card number field
   // For now we'll use a simple approach
   setState(() => hasPaymentMethod = true);
-  
+  // Grab these before the await: after Navigator.pop the sheet's context is gone.
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+
   try {
     await ApiService.addPayment('4242', 'visa'); // Replace with actual last4
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
+    navigator.pop();
+    messenger.showSnackBar(
       const SnackBar(
         content: Text("Payment method added successfully!"),
         backgroundColor: Colors.green,
